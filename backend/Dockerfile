@@ -9,7 +9,7 @@ FROM node:24-alpine
 
 WORKDIR /app
 
-RUN apk add --no-cache git
+RUN apk upgrade --no-cache && apk add --no-cache git
 
 RUN npm install -g npm@12.2.0
 

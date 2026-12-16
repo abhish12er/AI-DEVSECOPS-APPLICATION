@@ -13,7 +13,6 @@ const sleep = (ms) =>
 
 const validId = (id) => mongoose.isValidObjectId(id);
 
-// Store a Gemini recommendation for a real scanner finding
 const createRecommendation = async (scan, finding) => {
   const existing = await AIRecommendation.findOne({
     scanId: scan._id,
@@ -33,8 +32,11 @@ const createRecommendation = async (scan, finding) => {
       findingId: finding._id,
       vulnerability: {
         packageName: finding.packageName,
+        project: finding.project,
         title: finding.title,
         cve: finding.cve,
+        advisory: finding.advisory,
+        source: finding.source,
         severity: finding.severity,
         affectedVersion: finding.affectedVersion,
       },
@@ -45,7 +47,6 @@ const createRecommendation = async (scan, finding) => {
 
     return { recommendation, skipped: false };
   } catch (error) {
-    // Another request may have saved the same finding.
     if (error.code === 11000) {
       const existingRecommendation =
         await AIRecommendation.findOne({
@@ -65,7 +66,6 @@ const createRecommendation = async (scan, finding) => {
   }
 };
 
-// Existing endpoint: generate remediation for one finding
 const generateAIRecommendation = async (req, res) => {
   try {
     const { scanId, findingId } = req.params;
@@ -109,7 +109,6 @@ const generateAIRecommendation = async (req, res) => {
   }
 };
 
-// New endpoint: generate remediation for multiple findings
 const generateBulkAIRecommendations = async (req, res) => {
   try {
     const { scanId } = req.params;
@@ -203,7 +202,6 @@ const generateBulkAIRecommendations = async (req, res) => {
           message: "AI generation failed",
         });
 
-        // Stop the batch if Gemini is rate-limiting us.
         if (error.status === 429) {
           results.rateLimited = true;
           break;
@@ -242,7 +240,6 @@ const generateBulkAIRecommendations = async (req, res) => {
   }
 };
 
-// Existing endpoint: retrieve saved recommendations
 const getAIRecommendations = async (req, res) => {
   try {
     const { scanId } = req.params;

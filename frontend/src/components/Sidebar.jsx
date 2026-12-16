@@ -1,3 +1,4 @@
+
 import { NavLink } from "react-router-dom";
 
 export default function Sidebar() {
@@ -9,7 +10,7 @@ export default function Sidebar() {
     }`;
 
   return (
-    <div className="w-64 bg-slate-900 border-r border-slate-800 min-h-screen p-6">
+    <div className="w-64 shrink-0 bg-slate-900 border-r border-slate-800 min-h-screen p-6">
       <h2 className="text-white text-2xl font-bold mb-8">
         DevSecOps
       </h2>
@@ -28,6 +29,11 @@ export default function Sidebar() {
         <NavLink to="/vulnerabilities" className={linkClass}>
           <span>🛡️</span>
           <span>Vulnerabilities</span>
+        </NavLink>
+
+        <NavLink to="/ai-remediation" className={linkClass}>
+          <span>✨</span>
+          <span>AI Remediation</span>
         </NavLink>
 
         <NavLink to="/deployments" className={linkClass}>

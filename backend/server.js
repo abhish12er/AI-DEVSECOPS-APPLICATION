@@ -18,6 +18,8 @@ connectDB();
 
 const remediationVerificationRoutes = require("./routes/remediationVerificationRoutes");
 
+const autoRemediationRoutes = require("./routes/autoRemediationRoutes");
+
 const app = express();
 
 // Middleware MUST come before routes
@@ -32,6 +34,8 @@ app.use("/api/pipelines", pipelineRoutes);
 app.use("/api/ai-remediation", aiRemediationRoutes);
 
 app.use("/api/ai-remediation", remediationVerificationRoutes);
+
+app.use("/api/auto-remediation", autoRemediationRoutes);
 
 app.get("/", (req, res) => {
   res.send("AI DevSecOps Backend Running");

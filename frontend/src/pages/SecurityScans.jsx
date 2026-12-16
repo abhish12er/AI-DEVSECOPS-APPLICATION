@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import toast from "react-hot-toast";
 import {
   ResponsiveContainer,
   PieChart,
@@ -9,12 +10,12 @@ import {
   Legend,
 } from "recharts";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 const SecurityScans = () => {
   const [repos, setRepos] = useState([]);
   const [scans, setScans] = useState([]);
-  
+
 const [sonarData, setSonarData] = useState(null);
 const [loadingSonar, setLoadingSonar] = useState(true);
 const [sonarError, setSonarError] = useState("");
@@ -85,7 +86,7 @@ const [sonarError, setSonarError] = useState("");
     }
   };
 
-  
+
   // =====================================================
   // FETCH SONARQUBE RESULTS
   // =====================================================
@@ -104,10 +105,12 @@ const [sonarError, setSonarError] = useState("");
       }
 
       setSonarData(response.data.data);
+      return true;
     } catch (error) {
       console.error("Failed to fetch SonarQube results:", error);
       setSonarError("Unable to load SonarQube results.");
       setSonarData(null);
+      return false;
     } finally {
       setLoadingSonar(false);
     }
@@ -120,7 +123,7 @@ const [sonarError, setSonarError] = useState("");
 
   useEffect(() => {
     const loadData = async () => {
-      
+
 await Promise.all([
   fetchRepos(),
   fetchScans(),
@@ -138,31 +141,44 @@ await Promise.all([
 
   const runScan = async () => {
     if (!selectedRepo) {
-      setError("Please select a repository first.");
+      toast.error("Please select a repository first.");
       return;
     }
 
-    try {
-      setLoading(true);
-      setError("");
+    setLoading(true);
+    setError("");
+    const toastId = toast.loading("Running npm audit security scan...");
 
-      await axios.post(`${API}/scans/run`, {
+    try {
+      const response = await axios.post(`${API}/scans/run`, {
         repoId: selectedRepo,
       });
+      const result = response.data?.data || response.data;
+      const status = result?.status;
 
-      await fetchScans();
+      if (response.data?.success === false || status === "failed") {
+        throw new Error(response.data?.message || "Security scan failed.");
+      }
 
-      setSelectedRepo("");
+      if (status === "completed") {
+        toast.success("Security scan completed successfully!", { id: toastId });
+      } else {
+        toast("Scan request finished. Check scan history for results.", {
+          id: toastId,
+          duration: 5000,
+        });
+      }
     } catch (error) {
       console.error("Scan failed:", error);
-
-      setError(
-        error.response?.data?.message ||
-          "Security scan failed."
-      );
+      const message = error.response?.data?.message || error.message || "Security scan failed.";
+      setError(message);
+      toast.error(message, { id: toastId });
+      return;
     } finally {
       setLoading(false);
     }
+
+    await fetchScans();
   };
 
   // =====================================================
@@ -203,7 +219,7 @@ const latestScans = useMemo(() => {
   return Array.from(latestMap.values());
 }, [scans]);
 
-        
+
 
   // =====================================================
   // ALL FINDINGS FROM LATEST SCANS
@@ -322,7 +338,7 @@ const latestScans = useMemo(() => {
         </div>
       )}
 
-    
+
 {/* SONARQUBE ANALYSIS */}
 
 <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 mb-6">
@@ -338,7 +354,15 @@ const latestScans = useMemo(() => {
 
     <button
       type="button"
-      onClick={fetchSonarResults}
+      onClick={async () => {
+        const toastId = toast.loading("Fetching SonarQube results...");
+        const success = await fetchSonarResults();
+        if (success) {
+          toast.success("SonarQube results refreshed!", { id: toastId });
+        } else {
+          toast.error("Failed to refresh SonarQube results.", { id: toastId });
+        }
+      }}
       disabled={loadingSonar}
       className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-sm disabled:opacity-50"
     >
@@ -593,7 +617,7 @@ const latestScans = useMemo(() => {
                     Repository
                   </th>
 
-                  
+
 <th className="px-5 py-4">
   Scanner
 </th>
@@ -672,7 +696,7 @@ const latestScans = useMemo(() => {
                           "Unknown Repository"}
                       </td>
 
-                      
+
 <td className="px-5 py-4">
   <span className="inline-block rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-sm text-slate-200">
     {(scan.scanner || "npm-audit") === "trivy"
@@ -735,5 +759,3 @@ const latestScans = useMemo(() => {
 };
 
 export default SecurityScans;
-
-

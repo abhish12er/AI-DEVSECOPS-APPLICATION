@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 const Vulnerabilities = () => {
   const [scans, setScans] = useState([]);
@@ -11,7 +11,7 @@ const Vulnerabilities = () => {
   const [severityFilter, setSeverityFilter] =
     useState("ALL");
 
-  
+
 const [scannerFilter, setScannerFilter] = useState("ALL");
 
 
@@ -145,7 +145,7 @@ const latestScans = useMemo(() => {
         return scan.findings.map(
           (finding) => ({
             ...finding,
-            
+
 scanner: scan.scanner || "npm-audit",
 
 
@@ -169,7 +169,7 @@ scanner: scan.scanner || "npm-audit",
   // FILTER FINDINGS
   // =====================================================
 
- 
+
 const filteredFindings = useMemo(() => {
   const query = search.trim().toLowerCase();
 
@@ -226,7 +226,7 @@ const filteredScanCount = useMemo(() => {
   // STATISTICS
   // =====================================================
 
- 
+
 const stats = useMemo(() => {
   const scannerFindings =
     scannerFilter === "ALL"
@@ -311,7 +311,7 @@ const stats = useMemo(() => {
         </h1>
 
         <p className="text-slate-400 mt-2">
-          
+
 Security vulnerabilities detected by npm audit and Trivy
 across your connected repositories.
 
@@ -394,7 +394,7 @@ across your connected repositories.
 
       {/* SEARCH + FILTER */}
 
-      
+
 <div className="flex flex-wrap gap-3 mb-6">
   {[
     { label: "All Scanners", value: "ALL" },

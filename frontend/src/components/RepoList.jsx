@@ -1,6 +1,7 @@
+
 import { useEffect, useState } from "react";
 import API from "../api";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import RepoModal from "./RepoModal";
 
 export default function RepoList({ refresh }) {
@@ -8,27 +9,71 @@ export default function RepoList({ refresh }) {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedRepo, setSelectedRepo] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const fetchRepos = async () => {
     try {
       const res = await API.get("/repos");
-      setRepos(res.data);
+
+      const repoData = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.data)
+        ? res.data.data
+        : [];
+
+      setRepos(repoData);
     } catch (error) {
       console.error(error);
+
+      toast.error(
+        error.response?.data?.message ||
+          "Failed to load repositories."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const deleteRepo = async (id) => {
+    if (deletingId) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this repository from the platform?"
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(id);
+
+    const toastId = toast.loading(
+      "Deleting repository..."
+    );
+
     try {
       await API.delete(`/repos/${id}`);
 
-      toast.success("Repository deleted successfully!");
+      setRepos((current) =>
+        current.filter((repo) => repo._id !== id)
+      );
 
-      fetchRepos();
+      if (selectedRepo?._id === id) {
+        setSelectedRepo(null);
+      }
+
+      toast.success("Repository deleted successfully!", {
+        id: toastId,
+      });
+
+      await fetchRepos();
+
     } catch (error) {
-      toast.error("Failed to delete repository");
+      toast.error(
+        error.response?.data?.message ||
+          "Failed to delete repository.",
+        { id: toastId }
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -37,7 +82,9 @@ export default function RepoList({ refresh }) {
   }, [refresh]);
 
   const filteredRepos = repos.filter((repo) =>
-    repo.repoName.toLowerCase().includes(searchTerm.toLowerCase())
+    String(repo.repoName || "")
+      .toLowerCase()
+      .includes(searchTerm.toLowerCase())
   );
 
   if (loading) {
@@ -91,17 +138,21 @@ export default function RepoList({ refresh }) {
               </p>
 
               <p className="text-slate-300">
-                {repo.description || "No description available"}
+                {repo.description ||
+                  "No description available"}
               </p>
 
               <button
+                disabled={Boolean(deletingId)}
                 onClick={(e) => {
                   e.stopPropagation();
                   deleteRepo(repo._id);
                 }}
-                className="mt-4 bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-white transition"
+                className="mt-4 bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Delete Repository
+                {deletingId === repo._id
+                  ? "Deleting..."
+                  : "Delete Repository"}
               </button>
             </div>
           ))}

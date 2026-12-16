@@ -20,7 +20,11 @@ FROM nginx:stable-alpine
 
 RUN apk upgrade --no-cache
 
+# Copy React production build
 COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Enable React Router support
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 

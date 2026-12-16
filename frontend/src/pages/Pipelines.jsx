@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import toast from "react-hot-toast";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 export default function Pipelines() {
   const [pipelines, setPipelines] = useState([]);
@@ -11,6 +12,46 @@ export default function Pipelines() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [jenkins, setJenkins] = useState(null);
+  const [jenkinsError, setJenkinsError] = useState("");
+  const [jenkinsLoading, setJenkinsLoading] = useState(true);
+  const [jenkinsTriggering, setJenkinsTriggering] = useState(false);
+  const [jenkinsMessage, setJenkinsMessage] = useState("");
+
+  const fetchJenkins = async () => {
+    try {
+      setJenkinsError("");
+      const response = await axios.get(`${API}/pipelines/jenkins/status`);
+      setJenkins(response.data);
+    } catch (err) {
+      setJenkinsError(err.response?.data?.message || "Unable to load Jenkins builds.");
+    } finally {
+      setJenkinsLoading(false);
+    }
+  };
+
+
+  // Trigger the configured Jenkins job (separate from the selected repository).
+  const triggerJenkinsBuild = async () => {
+    if (jenkinsTriggering) return;
+    setJenkinsTriggering(true);
+    setJenkinsError("");
+    setJenkinsMessage("");
+    const id = toast.loading("Submitting Jenkins build request...");
+    try {
+      const response = await axios.post(`${API}/pipelines/jenkins/trigger`);
+      const message = response.data?.message || "Jenkins build request accepted";
+      setJenkinsMessage(message);
+      toast.success("Jenkins request accepted. Build completion pending.", { id });
+      await fetchJenkins();
+    } catch (err) {
+      const message = err.response?.data?.message || "Failed to trigger Jenkins build.";
+      setJenkinsError(message);
+      toast.error(message, { id });
+    } finally {
+      setJenkinsTriggering(false);
+    }
+  };
 
   // =====================================================
   // FETCH PIPELINES
@@ -18,7 +59,6 @@ export default function Pipelines() {
 
   const fetchPipelines = async () => {
     try {
-      setError("");
 
       const response = await axios.get(`${API}/pipelines`);
 
@@ -79,6 +119,7 @@ export default function Pipelines() {
         await Promise.all([
           fetchPipelines(),
           fetchRepos(),
+          fetchJenkins(),
         ]);
       } finally {
         setLoading(false);
@@ -88,48 +129,49 @@ export default function Pipelines() {
     loadData();
   }, []);
 
+  // Refresh Jenkins history while this page is mounted.
+  useEffect(() => {
+    const timer = setInterval(fetchJenkins, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
   // =====================================================
   // RUN PIPELINE
   // =====================================================
 
   const runPipeline = async () => {
+    if (running) return;
     if (!selectedRepo) {
-      setError("Please select a repository.");
+      toast.error("Please select a repository.");
       return;
     }
-
+    setRunning(true);
+    setError("");
+    setMessage("");
+    const id = toast.loading("Evaluating security gate...");
     try {
-      setRunning(true);
-      setError("");
-      setMessage("");
-
-      const response = await axios.post(
-        `${API}/pipelines/run`,
-        {
-          repoId: selectedRepo,
-        }
-      );
-
-      setMessage(
-        response.data?.message ||
-          "Pipeline completed."
-      );
-
-      await fetchPipelines();
-    } catch (error) {
-      console.error("Pipeline execution failed:", error);
-
-      // A security-gate failure currently comes back as a
-      // normal pipeline result, but this also handles real
-      // request/server errors.
-      setError(
-        error.response?.data?.message ||
-          "Pipeline execution failed."
-      );
-
-      await fetchPipelines();
+      const response = await axios.post(`${API}/pipelines/run`, {
+        repoId: selectedRepo,
+      });
+      const result = response.data?.data;
+      const message = response.data?.message || "Security gate result received.";
+      setMessage(message);
+      if (result?.auditStatus === "failed") {
+        const missing = [result.scannerResults?.npmAudit, result.scannerResults?.trivy]
+          .some((scanner) => scanner?.status === "skipped");
+        toast.error(missing ? "Security gate blocked: required scans missing." : "Pipeline blocked by security gate.", { id });
+      } else if (result?.auditStatus === "passed") {
+        toast.success("Security gate passed. Build and deployment not executed.", { id });
+      } else {
+        toast("Security gate result unconfirmed. Check pipeline history.", { id, duration: 5000 });
+      }
+    } catch (err) {
+      const message = err.response?.data?.message || "Pipeline execution failed.";
+      setError(message);
+      toast.error(message, { id });
     } finally {
       setRunning(false);
+      await fetchPipelines();
     }
   };
 
@@ -167,6 +209,8 @@ export default function Pipelines() {
         return "bg-green-500/10 text-green-400 border-green-500/30";
 
       case "failed":
+      case "failure":
+      case "aborted":
         return "bg-red-500/10 text-red-400 border-red-500/30";
 
       case "running":
@@ -353,6 +397,92 @@ export default function Pipelines() {
           CRITICAL or HIGH vulnerabilities are present.
         </div>
       </div>
+
+      {/* JENKINS CI/CD BUILDS — separate from repository security-gate runs */}
+      <section className="bg-slate-900 border border-slate-800 rounded-xl mb-6 overflow-hidden">
+
+<div className="p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 className="text-lg font-semibold">Jenkins CI/CD Builds</h2>
+    <p className="text-sm text-slate-400 mt-1">
+      AI-DevSecOps-Pipeline · Builds the AI-DEVSECOPS-APPLICATION repository
+    </p>
+  </div>
+
+  <div className="flex flex-wrap gap-3">
+    <button
+      onClick={triggerJenkinsBuild}
+      disabled={jenkinsTriggering}
+      className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
+    >
+      {jenkinsTriggering ? "Triggering..." : "Trigger Jenkins Build"}
+    </button>
+
+    <button
+      onClick={fetchJenkins}
+      className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm"
+    >
+      Refresh builds
+    </button>
+  </div>
+</div>
+
+        {jenkinsMessage && (
+          <div role="status" className="mx-5 mt-4 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-300">
+            {jenkinsMessage}
+          </div>
+        )}
+        {jenkinsLoading ? (
+          <p className="p-5 text-slate-400">Loading Jenkins builds...</p>
+        ) : jenkinsError ? (
+          <p className="p-5 text-red-400">{jenkinsError}</p>
+        ) : (
+          <div className="p-5">
+            <div className="flex flex-wrap gap-4 mb-5">
+              <div className="bg-slate-800 rounded-lg p-4 min-w-40">
+                <p className="text-sm text-slate-400">Latest build</p>
+                <p className="text-2xl font-bold">#{jenkins?.lastBuild?.number ?? "—"}</p>
+              </div>
+              <div className="bg-slate-800 rounded-lg p-4 min-w-40">
+                <p className="text-sm text-slate-400">Last completed result</p>
+                <span className={`inline-flex mt-2 px-2.5 py-1 rounded-full border text-xs font-semibold ${getStatusClass(jenkins?.lastCompletedBuild?.result?.toLowerCase())}`}>
+                  {jenkins?.lastCompletedBuild?.result || "UNKNOWN"}
+                </span>
+              </div>
+              <div className="bg-slate-800 rounded-lg p-4 min-w-40">
+                <p className="text-sm text-slate-400">Last completed duration</p>
+                <p className="text-xl font-semibold mt-1">{formatDuration(jenkins?.lastCompletedBuild?.duration)}</p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-slate-400 border-b border-slate-700">
+                  <th className="py-3 pr-4">Build</th><th className="py-3 pr-4">Result</th>
+                  <th className="py-3 pr-4">Duration</th><th className="py-3 pr-4">Started</th><th className="py-3">Details</th>
+                </tr></thead>
+                <tbody>
+                  {(jenkins?.builds || []).map((build) => (
+                    <tr key={build.number} className="border-b border-slate-800">
+                      <td className="py-3 pr-4 font-medium">#{build.number}</td>
+                      <td className="py-3 pr-4">
+                        <span className={`inline-flex px-2.5 py-1 rounded-full border text-xs font-semibold ${getStatusClass(build.result?.toLowerCase() || "running")}`}>
+                          {build.result || "IN PROGRESS"}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4">{build.result ? formatDuration(build.duration) : "—"}</td>
+                      <td className="py-3 pr-4 text-slate-400">{formatDate(build.timestamp)}</td>
+                      <td className="py-3">
+                        <a href={build.url} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">View in Jenkins ↗</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!jenkins?.builds?.length && <p className="py-4 text-slate-400">No Jenkins builds found.</p>}
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* PIPELINE HISTORY */}
 
